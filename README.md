@@ -25,6 +25,7 @@ Plugin Dotclear qui remplace le filtre de la page de recherche (`?q=…`).
   cherchés comme mots entiers dans les noms ; accompagnés d'un mot plus long, ils sont ignorés.
 - Ni fautes de frappe ni pluriels : un mot est cherché tel quel, y compris à l'intérieur d'un autre.
 - Les mots-clés (tags) ne sont pas cherchés.
+- Au plus 8 mots différents, pris dans les 200 premiers caractères.
 - Chaque recherche parcourt tous les billets publiés (pas d'index dédié).
 - PostgreSQL seulement : avec une autre base, la recherche d'origine de Dotclear reste en place.
 

@@ -130,7 +130,8 @@ class Search
      */
     public static function templateSeries(ArrayObject $attr): string
     {
-        return '<?php echo ' . self::class . '::renderSeries(); ?>';
+        // Le gabarit compilé reste en cache après désactivation du plugin : la classe peut manquer
+        return '<?php if (class_exists(' . self::class . '::class)) { echo ' . self::class . '::renderSeries(); } ?>';
     }
 
     public static function renderSeries(): string

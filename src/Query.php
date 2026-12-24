@@ -10,6 +10,13 @@ namespace Dotclear\Plugin\cpuSearch;
  */
 class Query
 {
+    /**
+     * Bornes : chaque mot ajoute des expressions régulières évaluées sur tous les billets,
+     * une requête anonyme ne doit pas pouvoir monopoliser la base.
+     */
+    private const MAX_LENGTH = 200;
+    private const MAX_WORDS  = 8;
+
     private const ACCENTS = [
         'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a', 'æ' => 'ae', 'ç' => 'c', 'ð' => 'd',
         'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i', 'ñ' => 'n',
@@ -39,7 +46,7 @@ class Query
     {
         $words = preg_split(
             '/[^\p{L}\p{N}]+/u',
-            self::fold(html_entity_decode($search, ENT_QUOTES | ENT_HTML5, 'UTF-8')),
+            self::fold(mb_substr(html_entity_decode($search, ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, self::MAX_LENGTH)),
             -1,
             PREG_SPLIT_NO_EMPTY
         ) ?: [];
@@ -48,7 +55,7 @@ class Query
         $long = array_values(array_filter($words, fn (string $w): bool => mb_strlen($w) >= 3));
 
         $this->short = $long === [];
-        $this->words = $this->short ? $words : $long;
+        $this->words = array_slice(array_values(array_unique($this->short ? $words : $long)), 0, self::MAX_WORDS);
     }
 
     private static function fold(string $text): string
