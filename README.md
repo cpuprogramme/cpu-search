@@ -101,7 +101,7 @@ Seuls les contenus modifiés sont réindexés.
 
 | Colonne                  | Contenu |
 |--------------------------|---------|
-| `blog_id`, `kind`, `ref` | Blog, type de résultat (`src/Kind.php`) et identifiant |
+| `blog_id`, `kind`, `ref` | Blog, type de résultat (`cpuSearch/src/Kind.php`) et identifiant |
 | `status`                 | État du billet : 1 publié, -1 programmé, 0 non publié, -2 en attente |
 | `dt`                     | Date du billet, dans le futur s'il est programmé |
 | `version`                | Change en même temps que le contenu : c'est ainsi qu'une modification est repérée |
@@ -122,9 +122,11 @@ Mesures sur 1 228 billets et pages fictifs : 49 ms par recherche contre 138 ms a
 
 ## Installation
 
-Dotclear 2.40 ou plus, sous PostgreSQL. Le dossier du plugin doit s'appeler `cpuSearch` :
+Dotclear 2.40 ou plus, sous PostgreSQL. Le plugin est dans le dossier `cpuSearch` de ce dépôt : copier ce dossier
+dans `plugins`, ou y créer un lien vers lui, sans changer son nom.
 
-    git clone https://github.com/cpuprogramme/cpu-search plugins/cpuSearch
+    git clone https://github.com/cpuprogramme/cpu-search
+    cp -r cpu-search/cpuSearch /chemin/de/dotclear/plugins/
 
 Mettre ensuite le thème à jour, puis passer par l'administration, qui termine l'installation. D'ici là, la
 recherche de Dotclear reste en place. Si le plugin est désactivé puis réactivé, vider le cache des gabarits depuis
