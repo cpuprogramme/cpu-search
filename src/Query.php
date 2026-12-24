@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Dotclear\Plugin\cpuSearch;
 
+use Dotclear\Helper\Text;
+
 /**
  * Mots cherchés, et leur traduction en expressions régulières PostgreSQL
  * qui ignorent les accents.
@@ -16,13 +18,6 @@ class Query
      */
     private const MAX_LENGTH = 200;
     private const MAX_WORDS  = 8;
-
-    private const ACCENTS = [
-        'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'å' => 'a', 'æ' => 'ae', 'ç' => 'c', 'ð' => 'd',
-        'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i', 'ñ' => 'n',
-        'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o', 'ø' => 'o', 'œ' => 'oe', 'š' => 's',
-        'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ü' => 'u', 'ý' => 'y', 'ÿ' => 'y', 'ž' => 'z',
-    ];
 
     /** Lettre sans accent => toutes ses variantes */
     private const VARIANTS = [
@@ -62,7 +57,7 @@ class Query
     {
         $text = (string) preg_replace('/\p{Mn}+/u', '', $text);
 
-        return strtr(mb_strtolower($text), self::ACCENTS);
+        return Text::deaccent(mb_strtolower($text));
     }
 
     /**
