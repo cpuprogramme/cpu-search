@@ -3,6 +3,7 @@ Recherche améliorée à nos besoins
 
 Plugin Dotclear qui remplace le filtre de la page de recherche (`?q=…`).
 
+- Filtrage et classement faits par PostgreSQL, sans extension à installer.
 - Sans accents ni majuscules : « monetique » trouve « Monétique ».
 - Tous les mots doivent être présents ; ils peuvent se répartir entre série, titre et texte.
 - `{{tpl:CpuSearchSeries}}` affiche des liens vers les séries dont le nom correspond.
@@ -24,7 +25,8 @@ Plugin Dotclear qui remplace le filtre de la page de recherche (`?q=…`).
   cherchés comme mots entiers dans les noms ; accompagnés d'un mot plus long, ils sont ignorés.
 - Ni fautes de frappe ni pluriels : un mot est cherché tel quel, y compris à l'intérieur d'un autre.
 - Les mots-clés (tags) ne sont pas cherchés.
-- Chaque recherche relit tous les billets publiés (pas d'index dédié).
+- Chaque recherche parcourt tous les billets publiés (pas d'index dédié).
+- PostgreSQL seulement : avec une autre base, la recherche d'origine de Dotclear reste en place.
 
 ## Installation
 
@@ -33,7 +35,7 @@ Dotclear 2.40 ou plus. Le dossier du plugin doit s'appeler `cpuSearch` :
     git clone https://github.com/cpuprogramme/cpu-search plugins/cpuSearch
 
 Puis mettre à jour le thème [cpu26](https://github.com/cpuprogramme/cpu26).
-Testé sur Dotclear 2.40.2 avec PostgreSQL ; MariaDB non testé.
+Testé sur Dotclear 2.40.2 avec PostgreSQL 16.
 
 ## Crédits
 

@@ -22,6 +22,11 @@ class Frontend
             return false;
         }
 
+        // La requête est propre à PostgreSQL : ailleurs, la recherche de Dotclear reste en place
+        if (App::db()->con()->syntax() !== 'postgresql') {
+            return true;
+        }
+
         App::behavior()->addBehaviors([
             'coreBlogBeforeGetPosts' => Search::beforeGetPosts(...),
         ]);

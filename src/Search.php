@@ -10,13 +10,18 @@ use Dotclear\Helper\Html\Html;
 
 /**
  * Remplace le filtre « post_words LIKE … » de Dotclear sur la page de recherche.
+ * PostgreSQL filtre et classe, en une seule recherche par page.
+ *
+ * Rangs : 0 nom de série, 1 titre d'émission, 2 titre d'un autre billet ou d'une page,
+ * puis contenus : 3 billets d'une série, 4 émissions, 5 autres.
+ * À rang égal, le plus récent d'abord.
  */
 class Search
 {
     /** Catégorie des émissions (sous-catégories comprises) */
     private const SHOWS = 'Programmes';
 
-    /** @var array<string, array{ids: int[], series: string[]}> */
+    /** @var array<string, int[]> */
     private static array $cache = [];
 
     public static function beforeGetPosts(ArrayObject $params): string
@@ -25,7 +30,8 @@ class Search
             return '';
         }
 
-        $ids = self::find($params['search'])['ids'];
+        // Dotclear appelle getPosts plusieurs fois par page : on ne cherche qu'une fois
+        $ids = self::$cache[$params['search']] ??= self::find(new Query($params['search']));
 
         // Sans « search », le cœur n'applique plus son propre filtre
         unset($params['search']);
@@ -38,82 +44,85 @@ class Search
             return '';
         }
 
-        $params['post_id'] = $ids;
-
         // Uniquement des entiers : rien à échapper
-        $order = 'CASE P.post_id';
-        foreach ($ids as $rank => $id) {
-            $order .= ' WHEN ' . $id . ' THEN ' . $rank;
-        }
-        $params['order'] = $order . ' END';
+        $params['post_id'] = $ids;
+        $params['order']   = 'array_position(ARRAY[' . implode(',', $ids) . ']::bigint[], P.post_id)';
 
         return '';
     }
 
     /**
-     * Billets trouvés, du plus pertinent au moins pertinent, et séries dont le nom correspond.
-     * À pertinence égale, le plus récent d'abord.
+     * Identifiants des billets trouvés, du plus pertinent au moins pertinent.
      *
-     * Rangs : 0 nom de série, 1 titre d'émission, 2 titre d'un autre billet ou d'une page,
-     * puis contenus : 3 billets d'une série, 4 émissions, 5 autres.
-     *
-     * @return array{ids: int[], series: string[]}
+     * @return int[]
      */
-    public static function find(string $search): array
+    private static function find(Query $query): array
     {
-        if (isset(self::$cache[$search])) {
-            return self::$cache[$search];
+        if ($query->words === []) {
+            return [];
         }
 
-        $query  = new Query($search);
-        $tiers  = array_fill(0, 6, []);
-        $series = [];
+        $series = self::inSeries($query);
+        $title  = self::all($query, fn (string $word): string => self::has($query, 'post_title', $word, true));
+        $show   = "(COALESCE(C.cat_url, '') = '" . self::SHOWS . "' OR COALESCE(C.cat_url, '') LIKE '" . self::SHOWS . "/%')";
 
-        if ($query->words !== []) {
-            // Statut, date et mot de passe sont filtrés par le cœur
-            $posts = App::blog()->getPosts([
-                'post_type'  => ['post', 'page'],
-                'no_content' => true,
-                'columns'    => ['post_words'],
-                'order'      => 'post_dt DESC, P.post_id DESC',
-            ]);
-
-            while ($posts->fetch()) {
-                $title     = (string) $posts->post_title;
-                $category  = (string) $posts->cat_url;
-                $is_show   = $category === self::SHOWS || str_starts_with($category, self::SHOWS . '/');
-                $in_series = [];
-                $found     = [];
-
-                foreach (App::meta()->getMetaArray($posts->post_meta)['serie'] ?? [] as $name) {
-                    $name = (string) $name;
-                    $in_series[] = $name;
-                    if ($query->matches($name)) {
-                        $found[$name]  = true;
-                        $series[$name] = true;
-                    }
-                }
-
-                // Les mots peuvent être répartis entre série, titre et texte
-                $everything = implode(' ', [...$in_series, $title, (string) $posts->post_words]);
-
-                $tier = match (true) {
-                    $found !== []                                  => 0,
-                    $query->matches($title)                        => $is_show ? 1 : 2,
-                    !$query->short && $query->matches($everything) => $in_series !== [] ? 3 : ($is_show ? 4 : 5),
-                    default                                        => null,
-                };
-
-                if ($tier !== null) {
-                    $tiers[$tier][] = (int) $posts->post_id;
-                }
-            }
+        $where = [$series, $title];
+        if (!$query->short) {
+            // Les mots peuvent être répartis entre série, titre et texte
+            $where[] = self::all($query, fn (string $word): string => '('
+                . self::has($query, 'post_words', $word, false) . ' OR '
+                . self::has($query, 'post_title', $word, true) . ' OR '
+                . self::serie('AND ' . self::has($query, 'M.meta_id', $word, true)) . ')');
         }
 
-        return self::$cache[$search] = [
-            'ids'    => array_merge(...$tiers),
-            'series' => array_map('strval', array_keys($series)),
-        ];
+        // Statut, date et mot de passe restent filtrés par le cœur
+        $rs = App::blog()->getPosts([
+            'post_type'  => ['post', 'page'],
+            'no_content' => true,
+            'sql'        => ' AND (' . implode(' OR ', $where) . ') ',
+            'columns'    => [
+                'CASE'
+                . ' WHEN ' . $series . ' THEN 0'
+                . ' WHEN ' . $title . ' AND ' . $show . ' THEN 1'
+                . ' WHEN ' . $title . ' THEN 2'
+                . ' WHEN ' . self::serie('') . ' THEN 3'
+                . ' WHEN ' . $show . ' THEN 4'
+                . ' ELSE 5 END AS cpu_rank',
+            ],
+            'order' => 'cpu_rank, post_dt DESC, P.post_id DESC',
+        ]);
+
+        $ids = [];
+        while ($rs->fetch()) {
+            $ids[] = (int) $rs->post_id;
+        }
+
+        return $ids;
+    }
+
+    /**
+     * @param callable(string): string $condition
+     */
+    private static function all(Query $query, callable $condition): string
+    {
+        return '(' . implode(' AND ', array_map($condition, $query->words)) . ')';
+    }
+
+    private static function has(Query $query, string $column, string $word, bool $name): string
+    {
+        // post_words est déjà en minuscules et sans accents décomposés
+        return $column . ($name ? ' ~* ' : ' ~ ') . "'" . App::db()->con()->escapeStr($query->pattern($word, $name)) . "'";
+    }
+
+    private static function serie(string $condition): string
+    {
+        return 'EXISTS (SELECT 1 FROM ' . App::db()->con()->prefix() . 'meta M'
+            . " WHERE M.post_id = P.post_id AND M.meta_type = 'serie' " . $condition . ')';
+    }
+
+    private static function inSeries(Query $query): string
+    {
+        return self::serie('AND ' . self::all($query, fn (string $word): string => self::has($query, 'M.meta_id', $word, true)));
     }
 
     /**
@@ -126,20 +135,30 @@ class Search
 
     public static function renderSeries(): string
     {
-        $search = (string) (App::frontend()->search ?? '');
-        $series = $search === '' ? [] : self::find($search)['series'];
-
-        if ($series === []) {
+        $query = new Query((string) (App::frontend()->search ?? ''));
+        if ($query->words === []) {
             return '';
         }
 
+        // Seulement les séries d'au moins un billet visible par tous
+        $prefix = App::db()->con()->prefix();
+        $rs     = App::db()->con()->select(
+            'SELECT DISTINCT M.meta_id FROM ' . $prefix . 'meta M'
+            . ' JOIN ' . $prefix . 'post P ON P.post_id = M.post_id'
+            . " WHERE M.meta_type = 'serie' AND P.blog_id = '" . App::db()->con()->escapeStr(App::blog()->id()) . "'"
+            . " AND P.post_type IN ('post', 'page') AND P.post_status = 1 AND P.post_password IS NULL"
+            . ' AND ' . self::all($query, fn (string $word): string => self::has($query, 'M.meta_id', $word, true))
+            . ' ORDER BY M.meta_id'
+        );
+
         $items = '';
-        foreach ($series as $name) {
-            $url = App::blog()->url() . App::url()->getURLFor('serie', rawurlencode($name));
+        while ($rs->fetch()) {
+            $name = (string) $rs->meta_id;
+            $url  = App::blog()->url() . App::url()->getURLFor('serie', rawurlencode($name));
             $items .= '<li><a href="' . Html::escapeHTML($url) . '">' . Html::escapeHTML($name) . '</a></li>';
         }
 
-        return '<nav class="search-series" aria-label="Séries correspondantes">'
+        return $items === '' ? '' : '<nav class="search-series" aria-label="Séries correspondantes">'
             . '<h3>Séries correspondantes</h3><ul>' . $items . '</ul></nav>';
     }
 }
