@@ -60,7 +60,7 @@ ou de ses sous-catégories.
 | `CPUSearchResultIf`    | Contenu réservé à un `type` (`category`, `serie`, `show`, `post`, `page`, `tag`) ou à un endroit, avec `in` (`title`, `text`, `comments`) |
 | `CPUSearchResultCount` | Nombre de publications de la catégorie, de la série ou du mot-clé |
 | `CPUSearchPagination`  | Contenu affiché s'il y a plusieurs pages |
-| `CPUSearchSuggestions` | Noms des catégories, des séries, des émissions et des mots-clés, en `<option>` |
+| `CPUSearchSuggestionsURL` | Adresse des noms à proposer pendant la frappe : voir [Autocomplétion](#autocomplétion) |
 
 À l'intérieur, les balises de Dotclear s'utilisent normalement : `Category…` pour une catégorie, `Serie…` pour
 une série, `Tag…` pour un mot-clé, `Entry…` pour le reste, `Pagination…` dans `CPUSearchPagination`.
@@ -70,16 +70,23 @@ Le thème [cpu26](https://github.com/cpuprogramme/cpu26) a un gabarit par type :
 
 ## Autocomplétion
 
-`CPUSearchSuggestions` s'utilise sur toutes les pages. Attachée au champ de recherche, la liste est affichée et filtrée
-par le navigateur, sans JavaScript :
+`CPUSearchSuggestionsURL` s'utilise sur toutes les pages. C'est une adresse à compléter par les premières lettres
+tapées : elle renvoie en JSON les noms et les titres dont un mot commence ainsi, sans tenir compte des accents, dans
+l'ordre des résultats de recherche. `https://cpu.pm/cpu-search/met` donne par exemple :
 
-```html
-<input type="search" name="q" list="suggestions" autocomplete="off" />
-<datalist id="suggestions">{{tpl:CPUSearchSuggestions}}</datalist>
+```json
+["Météo", "La météo instantanée des messageries", "Météo Révolutionnaire du 2 Thermidor, An II", "Météo typographique"]
 ```
 
-Le navigateur tient compte des accents : Chrome ne propose pas « Météo » à qui tape « meteo ». Le thème cpu26 le
-corrige en quelques lignes : voir `suggest_without_accents()` dans `scripts/interactions.js`.
+La balise est vide tant que l'index n'est pas prêt. Le thème cpu26 place l'adresse dans le formulaire de recherche :
+
+```html
+<input type="search" name="q" id="q" list="suggestions" autocomplete="off" />
+<datalist id="suggestions" data-url="{{tpl:CPUSearchSuggestionsURL}}"></datalist>
+```
+
+puis charge la liste à partir de trois lettres, avec `suggest()` dans `scripts/interactions.js`. Le navigateur affiche
+la liste et l'affine au fil de la frappe.
 
 ## Index
 

@@ -92,7 +92,7 @@ class Index
      */
     public static function search(string $search): array
     {
-        $words = array_slice(array_unique(array_filter(explode(' ', Words::fold($search)), strlen(...))), 0, self::MAX_WORDS);
+        $words = self::words($search);
         if ($words === []) {
             return [];
         }
@@ -106,23 +106,26 @@ class Index
     }
 
     /**
-     * Noms à proposer dans le champ de recherche, dans l'ordre d'affichage : catégories, séries, émissions et mots-clés.
+     * Noms à proposer à qui tape ces lettres : ceux dont un mot commence ainsi, dans l'ordre des types.
      *
      * @return string[]
      */
-    public static function names(): array
+    public static function names(string $letters): array
     {
-        if (!self::isReady()) {
+        $words = self::words($letters);
+        if ($words === []) {
             return [];
         }
 
+        $posts  = implode(', ', [Kind::Show->value, Kind::Post->value, Kind::Page->value]);
         $prefix = App::db()->con()->prefix();
         $rs     = App::db()->con()->select(
             'SELECT coalesce(C.cat_title, P.post_title, I.ref) AS name FROM ' . self::table() . ' I'
             . " LEFT JOIN {$prefix}category C ON I.kind = " . Kind::Category->value . ' AND C.cat_id::text = I.ref'
-            . " LEFT JOIN {$prefix}post P ON I.kind = " . Kind::Show->value . ' AND P.post_id::text = I.ref'
+            . " LEFT JOIN {$prefix}post P ON I.kind IN ({$posts}) AND P.post_id::text = I.ref"
             . ' WHERE I.blog_id = ' . self::quote(App::blog()->id()) . ' AND I.status = ' . Post::PUBLISHED
-            . ' AND I.kind NOT IN (' . Kind::Post->value . ', ' . Kind::Page->value . ') ORDER BY I.kind, I.dt DESC, name'
+            . " AND I.words @@ to_tsquery('simple', " . self::quote(implode(':A & ', $words) . ':*A') . ')'
+            . ' ORDER BY I.kind, I.dt DESC, name'
         );
 
         $names = [];
@@ -132,6 +135,14 @@ class Index
         }
 
         return array_values($names);
+    }
+
+    /**
+     * @return string[]
+     */
+    private static function words(string $search): array
+    {
+        return array_slice(array_unique(array_filter(explode(' ', Words::fold($search)), strlen(...))), 0, self::MAX_WORDS);
     }
 
     /**

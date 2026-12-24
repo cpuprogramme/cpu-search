@@ -6,7 +6,6 @@ namespace Dotclear\Plugin\cpuSearch;
 
 use ArrayObject;
 use Dotclear\App;
-use Dotclear\Helper\Html\Html;
 
 /**
  * Balises de gabarit de la page de recherche.
@@ -60,12 +59,11 @@ class Template
     }
 
     /**
-     * {{tpl:CPUSearchSuggestions}} : noms à proposer dans le champ de recherche, à placer dans un <datalist>.
+     * {{tpl:CPUSearchSuggestionsURL}} : adresse des noms à proposer, à compléter par les premières lettres tapées.
      */
-    public static function suggestions(): string
+    public static function suggestionsUrl(): string
     {
-        return '<?php foreach (class_exists(' . Index::class . '::class) ? ' . Index::class . '::names() : [] as $search_name) : ?>'
-            . '<option value="<?= ' . Html::class . '::escapeHTML($search_name) ?>"><?php endforeach; ?>';
+        return '<?= class_exists(' . FrontendUrl::class . '::class) ? ' . FrontendUrl::class . "::base() : '' ?>";
     }
 
     /**
