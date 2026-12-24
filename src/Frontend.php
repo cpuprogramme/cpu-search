@@ -22,8 +22,8 @@ class Frontend
             return false;
         }
 
-        // L'index est propre à PostgreSQL : ailleurs, la recherche de Dotclear reste en place
-        if (App::db()->con()->syntax() !== 'postgresql') {
+        // Pas encore installé, ou base autre que PostgreSQL : la recherche de Dotclear reste en place
+        if (!Index::isReady()) {
             return true;
         }
 
@@ -32,10 +32,10 @@ class Frontend
             'urlHandlerBeforeGetData' => Results::count(...),
         ]);
 
-        App::frontend()->template()->addBlock('SearchResults', Template::results(...));
-        App::frontend()->template()->addBlock('SearchResultIf', Template::resultIf(...));
-        App::frontend()->template()->addBlock('SearchPagination', Template::pagination(...));
-        App::frontend()->template()->addValue('SearchResultCount', Template::resultCount(...));
+        App::frontend()->template()->addBlock('CPUSearchResults', Template::results(...));
+        App::frontend()->template()->addBlock('CPUSearchResultIf', Template::resultIf(...));
+        App::frontend()->template()->addBlock('CPUSearchPagination', Template::pagination(...));
+        App::frontend()->template()->addValue('CPUSearchResultCount', Template::resultCount(...));
 
         return true;
     }

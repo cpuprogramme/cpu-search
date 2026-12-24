@@ -15,7 +15,7 @@ use Dotclear\App;
 class Template
 {
     /**
-     * <tpl:SearchResults> : boucle sur les résultats de la page.
+     * <tpl:CPUSearchResults> : boucle sur les résultats de la page.
      *
      * @param ArrayObject<string, mixed> $attr
      */
@@ -26,7 +26,7 @@ class Template
     }
 
     /**
-     * <tpl:SearchResultIf type="…" in="…"> : contenu réservé à certains résultats.
+     * <tpl:CPUSearchResultIf type="…" in="…"> : contenu réservé à certains résultats.
      *
      * - type : category, serie, show, post, page ou tag, ou plusieurs séparés par des virgules
      * - in   : title, text ou comments, l'endroit où les mots ont été trouvés
@@ -44,7 +44,7 @@ class Template
     }
 
     /**
-     * {{tpl:SearchResultCount none="…" one="…" more="…"}} : nombre de publications de la catégorie, de la série ou du mot-clé.
+     * {{tpl:CPUSearchResultCount none="…" one="…" more="…"}} : nombre de publications de la catégorie, de la série ou du mot-clé.
      *
      * @param ArrayObject<string, mixed> $attr
      */
@@ -59,7 +59,7 @@ class Template
     }
 
     /**
-     * <tpl:SearchPagination> : contenu affiché s'il y a plusieurs pages ; les balises Pagination… y fonctionnent.
+     * <tpl:CPUSearchPagination> : contenu affiché s'il y a plusieurs pages ; les balises Pagination… y fonctionnent.
      *
      * @param ArrayObject<string, mixed> $attr
      */

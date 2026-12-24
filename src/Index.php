@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Dotclear\Plugin\cpuSearch;
 
 use Dotclear\App;
+use Dotclear\Schema\Status\Post;
 use Throwable;
 
 /**
- * Index de recherche : une ligne par catégorie, série, émission, billet, page et mot-clé publics.
+ * Index de recherche : une ligne par catégorie, série, émission, billet, page et mot-clé.
  *
- * La table n'est qu'un cache. Créée à la première recherche, elle est mise à jour à la recherche
- * qui suit un changement du blog : on peut la supprimer sans risque.
+ * La table est créée et remplie à l'installation, puis mise à jour à chaque changement signalé par Dotclear.
+ * Les billets non publiés ou programmés y sont aussi, avec leur état et leur date : ils ne sont pas montrés
+ * aux visiteurs, et passent à « publié » quand Dotclear les publie.
  *
  * Elle n'a volontairement pas d'index GIN. Quelques milliers de lignes se parcourent en quelques
  * millisecondes, et un index sur une colonne tsvector, type que Dotclear ne connaît pas, fait échouer
@@ -22,43 +24,63 @@ class Index
     /** Nombre de mots pris en compte dans une recherche */
     private const MAX_WORDS = 20;
 
-    /** Caractères indexés par champ : au-delà de 1 Mo, PostgreSQL refuserait le tsvector, donc toute la mise à jour */
+    /** Caractères indexés par champ : au-delà de 1 Mo, PostgreSQL refuserait le tsvector */
     private const MAX_LENGTH = 200000;
 
     /**
-     * Met l'index à jour si le blog, ou le plugin, a changé depuis la dernière fois.
+     * La table existe-t-elle, pour cette version du plugin ? La version est notée en commentaire de la table.
+     *
+     * Ce n'est pas le cas avant l'installation, ni avec une autre base que PostgreSQL.
      */
-    public static function refresh(): void
+    public static function isReady(): bool
     {
-        $version = (string) App::plugins()->moduleInfo(My::id(), 'version');
-        $updated = App::blog()->upddt();
-        $fresh   = $version . ' ' . $updated;
-        $stamp   = self::stamp();
-        if ($stamp === $fresh) {
-            return;
-        }
+        $con = App::db()->con();
 
-        // Un seul visiteur met à jour, les autres cherchent dans l'index précédent.
-        // À la première construction, il n'y en a pas encore : ils attendent.
-        $lock = $stamp === null ? 'pg_advisory_xact_lock' : 'pg_try_advisory_xact_lock';
+        return $con->syntax() === 'postgresql'
+            && $con->select('SELECT obj_description(to_regclass(' . self::quote(self::table()) . "), 'pg_class')")->f(0) === self::version();
+    }
 
+    /**
+     * Crée la table et indexe tous les contenus, en repartant de zéro.
+     */
+    public static function build(): void
+    {
         $con = App::db()->con();
         $con->begin();
 
         try {
-            $locked = $con->select('SELECT ' . $lock . '(hashtext(' . self::quote(self::table()) . '))')->f(0) !== 'f';
-            if ($locked && self::stamp() !== $fresh) {
-                self::create();
-                self::update($version);
-                // Un autre changement peut suivre dans la même seconde : l'index n'est alors pas tenu pour à jour
-                self::write(0, '', null, $updated < time() ? $fresh : '', 'NULL');
-            }
-
+            $con->execute('DROP TABLE IF EXISTS ' . self::table());
+            $con->execute(
+                'CREATE TABLE ' . self::table() . ' ('
+                . 'blog_id varchar(32) NOT NULL, kind smallint NOT NULL, ref varchar(255) NOT NULL,'
+                . ' status smallint NOT NULL, dt timestamp, version varchar(32) NOT NULL, words tsvector NOT NULL,'
+                . ' PRIMARY KEY (blog_id, kind, ref))'
+            );
+            $con->execute('COMMENT ON TABLE ' . self::table() . ' IS ' . self::quote(self::version()));
+            self::update();
             $con->commit();
         } catch (Throwable $e) {
             $con->rollback();
 
             throw $e;
+        }
+    }
+
+    /**
+     * Indexe les contenus nouveaux ou modifiés, et retire ceux qui n'existent plus.
+     */
+    public static function update(): void
+    {
+        if (!self::isReady()) {
+            return;
+        }
+
+        $rs = App::db()->con()->select(
+            'SELECT blog_id, kind, ref, S.version FROM (' . Source::inventory() . ') S'
+            . ' FULL JOIN ' . self::table() . ' I USING (blog_id, kind, ref) WHERE S.version IS DISTINCT FROM I.version'
+        );
+        while ($rs->fetch()) {
+            self::write((string) $rs->f('blog_id'), Kind::from((int) $rs->f('kind')), (string) $rs->f('ref'), $rs->f('version'));
         }
     }
 
@@ -103,7 +125,8 @@ class Index
         $rs = App::db()->con()->select(
             'SELECT kind, ref,'
             . ' CASE WHEN ' . $match('A') . ' THEN 1 WHEN ' . $match('AB') . ' THEN 2 ELSE 3 END AS field'
-            . ' FROM ' . self::table() . ' WHERE blog_id = ' . self::quote(App::blog()->id()) . ' AND ' . $match('ABC')
+            . ' FROM ' . self::table()
+            . ' WHERE blog_id = ' . self::quote(App::blog()->id()) . ' AND status = ' . Post::PUBLISHED . ' AND ' . $match('ABC')
             . ' ORDER BY field, kind, dt DESC NULLS LAST, length(words), ref'
         );
 
@@ -124,60 +147,43 @@ class Index
         return App::db()->con()->prefix() . 'cpu_search';
     }
 
+    private static function version(): string
+    {
+        return (string) App::plugins()->moduleInfo(My::id(), 'version');
+    }
+
     private static function quote(string $value): string
     {
         return "'" . App::db()->con()->escapeStr($value) . "'";
     }
 
     /**
-     * Version du plugin et date du blog à la dernière mise à jour, gardées dans une ligne de type 0.
+     * Écrit une ligne, ou la supprime si le contenu n'a plus de version.
      */
-    private static function stamp(): ?string
+    private static function write(string $blog, Kind $kind, string $ref, ?string $version): void
     {
-        $con = App::db()->con();
-        if ($con->select('SELECT to_regclass(' . self::quote(self::table()) . ')')->f(0) === null) {
-            return null;
+        $key = ['blog_id' => self::quote($blog), 'kind' => $kind->value, 'ref' => self::quote($ref)];
+
+        if ($version === null) {
+            App::db()->con()->execute('DELETE FROM ' . self::table() . ' WHERE (blog_id, kind, ref) = (' . implode(', ', $key) . ')');
+
+            return;
         }
 
-        return $con->select('SELECT hash FROM ' . self::table() . ' WHERE kind = 0 AND blog_id = ' . self::quote(App::blog()->id()))->f(0);
-    }
+        $item = Source::read($kind, $ref);
+        $row  = [
+            ...$key,
+            'status'  => $item['status'],
+            'dt'      => $item['dt'] === null ? 'NULL' : self::quote($item['dt']),
+            'version' => self::quote($version),
+            'words'   => self::vector($item),
+        ];
 
-    private static function create(): void
-    {
         App::db()->con()->execute(
-            'CREATE TABLE IF NOT EXISTS ' . self::table() . ' ('
-            . 'blog_id varchar(32) NOT NULL, kind smallint NOT NULL, ref varchar(255) NOT NULL,'
-            . ' dt timestamp, hash varchar(64) NOT NULL, words tsvector, PRIMARY KEY (blog_id, kind, ref))'
+            'INSERT INTO ' . self::table() . ' (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(', ', $row) . ')'
+            . ' ON CONFLICT (blog_id, kind, ref) DO UPDATE SET'
+            . ' status = EXCLUDED.status, dt = EXCLUDED.dt, version = EXCLUDED.version, words = EXCLUDED.words'
         );
-    }
-
-    /**
-     * Ne recalcule que les lignes dont le contenu a changé, et retire celles qui ne sont plus publiques.
-     */
-    private static function update(string $version): void
-    {
-        $con   = App::db()->con();
-        $where = ' WHERE kind > 0 AND blog_id = ' . self::quote(App::blog()->id());
-
-        $old = [];
-        $rs  = $con->select('SELECT kind, ref, hash FROM ' . self::table() . $where);
-        while ($rs->fetch()) {
-            $old[$rs->f('kind') . ' ' . $rs->f('ref')] = $rs->f('hash');
-        }
-
-        foreach (Source::all() as $item) {
-            $key  = $item['kind']->value . ' ' . $item['ref'];
-            $hash = md5($version . serialize($item));
-            if (($old[$key] ?? '') !== $hash) {
-                self::write($item['kind']->value, $item['ref'], $item['dt'], $hash, self::vector($item));
-            }
-
-            unset($old[$key]);
-        }
-
-        foreach (array_keys($old) as $key) {
-            $con->execute('DELETE FROM ' . self::table() . $where . " AND kind || ' ' || ref = " . self::quote($key));
-        }
     }
 
     /**
@@ -194,14 +200,5 @@ class Index
         }
 
         return implode(' || ', $vectors);
-    }
-
-    private static function write(int $kind, string $ref, ?string $dt, string $hash, string $words): void
-    {
-        App::db()->con()->execute(
-            'INSERT INTO ' . self::table() . ' (blog_id, kind, ref, dt, hash, words) VALUES ('
-            . implode(', ', [self::quote(App::blog()->id()), $kind, self::quote($ref), $dt === null ? 'NULL' : self::quote($dt), self::quote($hash), $words])
-            . ') ON CONFLICT (blog_id, kind, ref) DO UPDATE SET dt = EXCLUDED.dt, hash = EXCLUDED.hash, words = EXCLUDED.words'
-        );
     }
 }

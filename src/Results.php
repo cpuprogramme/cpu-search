@@ -30,7 +30,6 @@ class Results
      */
     public static function load(ArrayObject $params): string
     {
-        Index::refresh();
         self::$all = Index::search((string) $params['search']);
 
         unset($params['search']);

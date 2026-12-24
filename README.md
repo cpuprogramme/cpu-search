@@ -5,7 +5,8 @@ Plugin Dotclear qui remplace la recherche du blog (`?q=…`) par un index Postgr
 
 **Il ne s'adresse qu'aux installations de Dotclear sous PostgreSQL, et c'est volontaire** : l'index et le
 classement utilisent des fonctions propres à cette base (`tsvector`, `to_tsquery`, dictionnaire français,
-verrous). Avec MySQL, MariaDB ou SQLite, le plugin ne fait rien et la recherche de Dotclear reste en place.
+versions de lignes). Avec MySQL, MariaDB ou SQLite, le plugin refuse de s'installer et la recherche de Dotclear
+reste en place.
 
 ## Ordre des résultats
 
@@ -32,52 +33,66 @@ ou de ses sous-catégories.
   d'un billet comptent aussi : « interview linux ».
 - Dans les titres, un début de mot de 5 lettres suffit : « crypto » trouve « cryptographie ».
 - « 257 », « 0257 » et « Ex0257 » trouvent la même émission.
-- Seuls les contenus publics sont indexés : ni brouillon, ni billet protégé, ni commentaire non publié.
+- Seuls les contenus publics sont trouvés : ni brouillon, ni billet programmé ou protégé, ni commentaire non publié.
 
 ## Balises de gabarit
 
 ```html
-<tpl:SearchResults>
-	<tpl:SearchResultIf type="serie">
+<tpl:CPUSearchResults>
+	<tpl:CPUSearchResultIf type="serie">
 		<a href="{{tpl:SerieURL}}">{{tpl:SerieID encode_html="1"}}</a>
-		({{tpl:SearchResultCount one="un épisode" more="%d épisodes"}})
-	</tpl:SearchResultIf>
-	<tpl:SearchResultIf type="show,post">
+		({{tpl:CPUSearchResultCount one="un épisode" more="%d épisodes"}})
+	</tpl:CPUSearchResultIf>
+	<tpl:CPUSearchResultIf type="show,post">
 		<a href="{{tpl:EntryURL}}">{{tpl:EntryTitle encode_html="1"}}</a>
-		<tpl:SearchResultIf in="comments">Trouvé dans les commentaires</tpl:SearchResultIf>
-	</tpl:SearchResultIf>
-</tpl:SearchResults>
+		<tpl:CPUSearchResultIf in="comments">Trouvé dans les commentaires</tpl:CPUSearchResultIf>
+	</tpl:CPUSearchResultIf>
+</tpl:CPUSearchResults>
 
-<tpl:SearchPagination>
+<tpl:CPUSearchPagination>
 	Page {{tpl:PaginationCurrent}} / {{tpl:PaginationCounter}}
-</tpl:SearchPagination>
+</tpl:CPUSearchPagination>
 ```
 
-| Balise              | Rôle |
-|---------------------|------|
-| `SearchResults`     | Boucle sur les résultats de la page |
-| `SearchResultIf`    | Contenu réservé à un `type` (`category`, `serie`, `show`, `post`, `page`, `tag`) ou à un endroit, avec `in` (`title`, `text`, `comments`) |
-| `SearchResultCount` | Nombre de publications de la catégorie, de la série ou du mot-clé |
-| `SearchPagination`  | Contenu affiché s'il y a plusieurs pages |
+| Balise                 | Rôle |
+|------------------------|------|
+| `CPUSearchResults`     | Boucle sur les résultats de la page |
+| `CPUSearchResultIf`    | Contenu réservé à un `type` (`category`, `serie`, `show`, `post`, `page`, `tag`) ou à un endroit, avec `in` (`title`, `text`, `comments`) |
+| `CPUSearchResultCount` | Nombre de publications de la catégorie, de la série ou du mot-clé |
+| `CPUSearchPagination`  | Contenu affiché s'il y a plusieurs pages |
 
 À l'intérieur, les balises de Dotclear s'utilisent normalement : `Category…` pour une catégorie, `Serie…` pour
-une série, `Tag…` pour un mot-clé, `Entry…` pour le reste, `Pagination…` dans `SearchPagination`.
+une série, `Tag…` pour un mot-clé, `Entry…` pour le reste, `Pagination…` dans `CPUSearchPagination`.
 
 Le thème [cpu26](https://github.com/cpuprogramme/cpu26) a un gabarit par type : `_search-category.html`,
 `_search-serie.html`, `_search-show.html`, `_search-post.html`, `_search-page.html` et `_search-tag.html`.
 
 ## Index
 
-La table `cpu_search` (précédée du préfixe de Dotclear) n'est qu'un cache : on peut la supprimer sans risque.
+L'installation crée la table `cpu_search` (précédée du préfixe de Dotclear) et y met tous les contenus, ce qui
+prend quelques secondes. Dotclear la tient ensuite à jour à chaque changement :
 
-- Elle est créée à la première recherche, ce qui prend quelques secondes.
-- La recherche qui suit un changement du blog la met à jour, en ne recalculant que les contenus modifiés.
-- Pour épargner ce délai aux visiteurs, une tâche planifiée peut lancer une recherche :
-  `curl -s 'https://cpu.pm/?q=cpu' > /dev/null`
-- Après un changement du code d'indexation, augmenter la version dans `_define.php` la fait reconstruire.
+- billet, page, catégorie, série, mot-clé ou commentaire modifié dans l'administration ;
+- commentaire déposé par un visiteur ;
+- publication d'un billet programmé, que Dotclear fait à la première visite qui suit l'heure prévue.
 
-Mesures sur 1 228 billets et pages fictifs : 83 ms par recherche contre 190 ms avec celle de Dotclear,
-229 ms juste après une modification.
+Seuls les contenus modifiés sont réindexés.
+
+| Colonne                  | Contenu |
+|--------------------------|---------|
+| `blog_id`, `kind`, `ref` | Blog, type de résultat (`src/Kind.php`) et identifiant |
+| `status`                 | État du billet : 1 publié, -1 programmé, 0 non publié, -2 en attente |
+| `dt`                     | Date du billet, dans le futur s'il est programmé |
+| `version`                | Change en même temps que le contenu : c'est ainsi qu'une modification est repérée |
+| `words`                  | Mots, avec leur poids : titre, texte, commentaires, puis noms de la catégorie, des séries et des mots-clés |
+
+Les visiteurs ne trouvent que les billets publiés. Les billets protégés par mot de passe ne sont pas indexés.
+
+Si la base est modifiée sans passer par Dotclear, l'index se remet à jour au changement suivant. Pour le
+reconstruire tout de suite, cliquer sur « Désinstaller » dans la liste des plugins : Dotclear le réinstalle aussitôt.
+
+Mesures sur 1 228 billets et pages fictifs : 49 ms par recherche contre 138 ms avec celle de Dotclear,
+0,14 s de plus pour enregistrer un billet à dix mots-clés, 5 s à l'installation.
 
 ## Limites
 
@@ -90,8 +105,9 @@ Dotclear 2.40 ou plus, sous PostgreSQL. Le dossier du plugin doit s'appeler `cpu
 
     git clone https://github.com/cpuprogramme/cpu-search plugins/cpuSearch
 
-Mettre ensuite le thème à jour, puis passer par l'administration, qui termine l'installation. Si le plugin
-est désactivé puis réactivé, vider le cache des gabarits depuis le module Maintenance.
+Mettre ensuite le thème à jour, puis passer par l'administration, qui termine l'installation. D'ici là, la
+recherche de Dotclear reste en place. Si le plugin est désactivé puis réactivé, vider le cache des gabarits depuis
+le module Maintenance.
 
 Testé avec Dotclear 2.40.2, PostgreSQL 16 et PHP 8.3.
 
