@@ -36,6 +36,9 @@ class Frontend
         App::frontend()->template()->addBlock('CPUSearchResultIf', Template::resultIf(...));
         App::frontend()->template()->addBlock('CPUSearchPagination', Template::pagination(...));
         App::frontend()->template()->addValue('CPUSearchResultCount', Template::resultCount(...));
+        App::frontend()->template()->addValue('CPUSearchSuggestionsURL', Template::suggestionsUrl(...));
+
+        FrontendUrl::register();
 
         return true;
     }

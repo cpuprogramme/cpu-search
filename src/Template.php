@@ -59,6 +59,14 @@ class Template
     }
 
     /**
+     * {{tpl:CPUSearchSuggestionsURL}} : adresse des noms à proposer, à compléter par les premières lettres tapées.
+     */
+    public static function suggestionsUrl(): string
+    {
+        return '<?= class_exists(' . FrontendUrl::class . '::class) ? ' . FrontendUrl::class . "::base() : '' ?>";
+    }
+
+    /**
      * <tpl:CPUSearchPagination> : contenu affiché s'il y a plusieurs pages ; les balises Pagination… y fonctionnent.
      *
      * @param ArrayObject<string, mixed> $attr

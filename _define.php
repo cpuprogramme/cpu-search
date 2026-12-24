@@ -16,7 +16,7 @@ if (isset($this) && is_object($this) && method_exists($this, 'registerModule')) 
         'Recherche classée par type de contenu : catégories, séries, émissions, billets, pages, mots-clés. '
             . 'Volontairement réservé aux installations de Dotclear sous PostgreSQL, dont il utilise les fonctions spécifiques.',
         'CPU',
-        '1.1', // À augmenter à chaque changement de l'indexation : l'installation reconstruit alors l'index
+        '1.2', // À augmenter à chaque changement de l'indexation ou des balises : l'installation refait l'index et vide le cache
         [
             'requires'    => [['core', '2.40']],
             'permissions' => 'My',
