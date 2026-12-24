@@ -1,7 +1,7 @@
 <?php
 
 /**
- * cpuSearch : recherche insensible aux accents, classée par type de résultat, pour cpu.pm
+ * cpuSearch : recherche par type de contenu, pour cpu.pm
  */
 
 declare(strict_types=1);
@@ -9,15 +9,13 @@ declare(strict_types=1);
 if (isset($this) && is_object($this) && method_exists($this, 'registerModule')) {
     $this->registerModule(
         'CPU search',
-        'Recherche insensible aux accents et classée : séries, émissions, autres billets et pages',
+        'Recherche classée par type de contenu : catégories, séries, émissions, billets, pages, mots-clés',
         'CPU',
-        '1.0',
+        '1.0', // À augmenter à chaque changement de l'indexation : l'index est alors reconstruit
         [
             'requires'    => [['core', '2.40']],
             'permissions' => 'My',
             'type'        => 'plugin',
-            // Après « pages » et « series »
-            'priority'    => 1100,
         ]
     );
 }

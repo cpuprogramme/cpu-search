@@ -22,15 +22,20 @@ class Frontend
             return false;
         }
 
-        // La requête est propre à PostgreSQL : ailleurs, la recherche de Dotclear reste en place
+        // L'index est propre à PostgreSQL : ailleurs, la recherche de Dotclear reste en place
         if (App::db()->con()->syntax() !== 'postgresql') {
             return true;
         }
 
         App::behavior()->addBehaviors([
-            'coreBlogBeforeGetPosts' => Search::beforeGetPosts(...),
+            'publicBeforeSearchCount' => Results::load(...),
+            'urlHandlerBeforeGetData' => Results::count(...),
         ]);
-        App::frontend()->template()->addValue('CpuSearchSeries', Search::templateSeries(...));
+
+        App::frontend()->template()->addBlock('SearchResults', Template::results(...));
+        App::frontend()->template()->addBlock('SearchResultIf', Template::resultIf(...));
+        App::frontend()->template()->addBlock('SearchPagination', Template::pagination(...));
+        App::frontend()->template()->addValue('SearchResultCount', Template::resultCount(...));
 
         return true;
     }
