@@ -34,3 +34,7 @@ Dotclear 2.40 ou plus. Le dossier du plugin doit s'appeler `cpuSearch` :
 
 Puis mettre à jour le thème [cpu26](https://github.com/cpuprogramme/cpu26).
 Testé sur Dotclear 2.40.2 avec PostgreSQL ; MariaDB non testé.
+
+## Crédits
+
+Claude, auditeur occasionnel, numérique et non comptabilisé dans le panel Médiamat Radio Locales, ce qu’il trouve un petit peu dommage.
