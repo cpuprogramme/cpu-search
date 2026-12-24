@@ -3,6 +3,10 @@ Recherche améliorée à nos besoins
 
 Plugin Dotclear qui remplace la recherche du blog (`?q=…`) par un index PostgreSQL.
 
+**Il ne s'adresse qu'aux installations de Dotclear sous PostgreSQL, et c'est volontaire** : l'index et le
+classement utilisent des fonctions propres à cette base (`tsvector`, `to_tsquery`, dictionnaire français,
+verrous). Avec MySQL, MariaDB ou SQLite, le plugin ne fait rien et la recherche de Dotclear reste en place.
+
 ## Ordre des résultats
 
 Un résultat est une catégorie, une série, une émission, un autre billet, une page ou un mot-clé.
@@ -77,13 +81,12 @@ Mesures sur 1 228 billets et pages fictifs : 83 ms par recherche contre 190 ms a
 
 ## Limites
 
-- PostgreSQL seulement. Avec une autre base, la recherche de Dotclear reste en place.
 - Les fautes de frappe ne sont pas corrigées, et « développeuse » ne trouve pas « développeur ».
 - La recherche de l'administration n'est pas modifiée.
 
 ## Installation
 
-Dotclear 2.40 ou plus. Le dossier du plugin doit s'appeler `cpuSearch` :
+Dotclear 2.40 ou plus, sous PostgreSQL. Le dossier du plugin doit s'appeler `cpuSearch` :
 
     git clone https://github.com/cpuprogramme/cpu-search plugins/cpuSearch
 
