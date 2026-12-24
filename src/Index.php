@@ -106,6 +106,35 @@ class Index
     }
 
     /**
+     * Noms à proposer dans le champ de recherche, dans l'ordre d'affichage : catégories, séries, émissions et mots-clés.
+     *
+     * @return string[]
+     */
+    public static function names(): array
+    {
+        if (!self::isReady()) {
+            return [];
+        }
+
+        $prefix = App::db()->con()->prefix();
+        $rs     = App::db()->con()->select(
+            'SELECT coalesce(C.cat_title, P.post_title, I.ref) AS name FROM ' . self::table() . ' I'
+            . " LEFT JOIN {$prefix}category C ON I.kind = " . Kind::Category->value . ' AND C.cat_id::text = I.ref'
+            . " LEFT JOIN {$prefix}post P ON I.kind = " . Kind::Show->value . ' AND P.post_id::text = I.ref'
+            . ' WHERE I.blog_id = ' . self::quote(App::blog()->id()) . ' AND I.status = ' . Post::PUBLISHED
+            . ' AND I.kind NOT IN (' . Kind::Post->value . ', ' . Kind::Page->value . ') ORDER BY I.kind, I.dt DESC, name'
+        );
+
+        $names = [];
+        while ($rs->fetch()) {
+            // Un même nom peut être une catégorie et un mot-clé : une seule suggestion
+            $names[mb_strtolower($rs->f('name'))] ??= $rs->f('name');
+        }
+
+        return array_values($names);
+    }
+
+    /**
      * @param string[] $words Mots suivis de « : », ou de « :* » pour un début de mot
      *
      * @return list<array{kind: Kind, ref: string, field: string}>

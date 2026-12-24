@@ -60,12 +60,26 @@ ou de ses sous-catégories.
 | `CPUSearchResultIf`    | Contenu réservé à un `type` (`category`, `serie`, `show`, `post`, `page`, `tag`) ou à un endroit, avec `in` (`title`, `text`, `comments`) |
 | `CPUSearchResultCount` | Nombre de publications de la catégorie, de la série ou du mot-clé |
 | `CPUSearchPagination`  | Contenu affiché s'il y a plusieurs pages |
+| `CPUSearchSuggestions` | Noms des catégories, des séries, des émissions et des mots-clés, en `<option>` |
 
 À l'intérieur, les balises de Dotclear s'utilisent normalement : `Category…` pour une catégorie, `Serie…` pour
 une série, `Tag…` pour un mot-clé, `Entry…` pour le reste, `Pagination…` dans `CPUSearchPagination`.
 
 Le thème [cpu26](https://github.com/cpuprogramme/cpu26) a un gabarit par type : `_search-category.html`,
 `_search-serie.html`, `_search-show.html`, `_search-post.html`, `_search-page.html` et `_search-tag.html`.
+
+## Autocomplétion
+
+`CPUSearchSuggestions` s'utilise sur toutes les pages. Attachée au champ de recherche, la liste est affichée et filtrée
+par le navigateur, sans JavaScript :
+
+```html
+<input type="search" name="q" list="suggestions" autocomplete="off" />
+<datalist id="suggestions">{{tpl:CPUSearchSuggestions}}</datalist>
+```
+
+Le navigateur tient compte des accents : Chrome ne propose pas « Météo » à qui tape « meteo ». Le thème cpu26 le
+corrige en quelques lignes : voir `suggest_without_accents()` dans `scripts/interactions.js`.
 
 ## Index
 
